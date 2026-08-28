@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>EVENT PLANET — Simulateur de festival</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎪</text></svg>">
+</head>
+<body>
+
+<div id="app">
+  <canvas id="view"></canvas>
+
+  <!-- ================= HUD ================= -->
+  <header id="hud">
+    <div class="hud-brand">
+      <span class="logo">🎪</span>
+      <div>
+        <div class="title">EVENT PLANET</div>
+        <div class="sub" id="hud-phase">Montage</div>
+      </div>
+    </div>
+
+    <div class="hud-stats">
+      <div class="stat" id="stat-money" title="Trésorerie">
+        <span class="k">💰</span><span class="v">—</span>
+      </div>
+      <div class="stat" id="stat-clock" title="Jour et heure">
+        <span class="k">🗓️</span><span class="v">—</span>
+      </div>
+      <div class="stat" id="stat-crowd" title="Public présent sur le site">
+        <span class="k">👥</span><span class="v">—</span>
+      </div>
+      <div class="stat" id="stat-rep" title="Réputation du festival">
+        <span class="k">⭐</span><span class="v">—</span>
+      </div>
+      <div class="stat" id="stat-sat" title="Satisfaction moyenne du public">
+        <span class="k">😀</span><span class="v">—</span>
+      </div>
+      <div class="stat" id="stat-power" title="Production / consommation électrique">
+        <span class="k">⚡</span><span class="v">—</span>
+      </div>
+      <div class="stat" id="stat-risk" title="Niveau de risque sécurité">
+        <span class="k">🛡️</span><span class="v">—</span>
+      </div>
+      <div class="stat" id="stat-clean" title="Propreté du site">
+        <span class="k">🧹</span><span class="v">—</span>
+      </div>
+      <div class="stat" id="stat-weather" title="Météo">
+        <span class="k">⛅</span><span class="v">—</span>
+      </div>
+    </div>
+
+    <div class="hud-actions">
+      <button class="btn ghost" data-modal="lineup" title="Programmation (P)">🎤 Programmation</button>
+      <button class="btn ghost" data-modal="staff" title="Personnel (E)">🧑‍🔧 Personnel</button>
+      <button class="btn ghost" data-modal="finance" title="Finances (F)">📊 Finances</button>
+      <button class="btn ghost" data-modal="help" title="Aide (H)">❓</button>
+    </div>
+  </header>
+
+  <!-- ============= PALETTE DE CONSTRUCTION ============= -->
+  <aside id="build-panel">
+    <div class="panel-head">
+      <span>Construction</span>
+      <button class="icon-btn" id="build-collapse" title="Replier">◀</button>
+    </div>
+    <div id="cat-tabs" class="cat-tabs"></div>
+    <div id="build-list" class="build-list"></div>
+    <div id="build-tip" class="build-tip hidden"></div>
+  </aside>
+
+  <!-- ================= INSPECTEUR ================= -->
+  <aside id="inspector" class="hidden">
+    <div class="panel-head">
+      <span id="insp-title">Sélection</span>
+      <button class="icon-btn" id="insp-close">✕</button>
+    </div>
+    <div id="insp-body"></div>
+  </aside>
+
+  <!-- ================= BARRE BASSE ================= -->
+  <footer id="bottom">
+    <div class="speed-group">
+      <button class="btn speed" data-speed="0" title="Pause (Espace)">⏸</button>
+      <button class="btn speed active" data-speed="1" title="Vitesse normale">▶</button>
+      <button class="btn speed" data-speed="2" title="Rapide">▶▶</button>
+      <button class="btn speed" data-speed="3" title="Très rapide">▶▶▶</button>
+    </div>
+
+    <div class="overlay-group" id="overlay-group">
+      <button class="btn ov active" data-ov="none">Vue normale</button>
+      <button class="btn ov" data-ov="power">⚡ Réseau</button>
+      <button class="btn ov" data-ov="crowd">👥 Densité</button>
+      <button class="btn ov" data-ov="security">🛡️ Sécurité</button>
+      <button class="btn ov" data-ov="clean">🧹 Déchets</button>
+      <button class="btn ov" data-ov="mud">🌧️ Boue</button>
+    </div>
+
+    <div class="main-action">
+      <button class="btn primary big" id="open-day">Ouvrir les portes</button>
+    </div>
+  </footer>
+
+  <!-- ================= NOTIFICATIONS ================= -->
+  <div id="toasts"></div>
+
+  <!-- ================= MODALES ================= -->
+  <div id="modal-layer" class="hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal" id="modal-box">
+      <div class="modal-head">
+        <h2 id="modal-title">—</h2>
+        <button class="icon-btn" id="modal-close">✕</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "event-planet",
+  "version": "1.0.0",
+  "description": "Simulateur de construction et de gestion de festival — un jeu de gestion inspiré de Planet Coaster, Zoo Tycoon et SimCity.",
+  "type": "module",
+  "license": "CC0-1.0",
+  "private": true,
+  "scripts": {
+    "start": "python3 -m http.server 8080",
+    "serve": "npx --yes serve -l 8080 ."
+  }
+}
