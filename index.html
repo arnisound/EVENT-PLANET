@@ -53,9 +53,9 @@
     </div>
 
     <div class="hud-actions">
-      <button class="btn ghost" data-modal="lineup" title="Programmation (P)">🎤 Programmation</button>
-      <button class="btn ghost" data-modal="staff" title="Personnel (E)">🧑‍🔧 Personnel</button>
-      <button class="btn ghost" data-modal="finance" title="Finances (F)">📊 Finances</button>
+      <button class="btn ghost" data-modal="lineup" title="Programmation (P)">🎤<span class="lbl">Programmation</span></button>
+      <button class="btn ghost" data-modal="staff" title="Personnel (E)">🧑‍🔧<span class="lbl">Personnel</span></button>
+      <button class="btn ghost" data-modal="finance" title="Finances (F)">📊<span class="lbl">Finances</span></button>
       <button class="btn ghost" data-modal="help" title="Aide (H)">❓</button>
     </div>
   </header>
@@ -64,7 +64,10 @@
   <aside id="build-panel">
     <div class="panel-head">
       <span>Construction</span>
-      <button class="icon-btn" id="build-collapse" title="Replier">◀</button>
+      <div class="head-tools">
+        <button class="icon-btn" id="build-rotate" title="Orientation (R)">↻</button>
+        <button class="icon-btn" id="build-collapse" title="Replier">◀</button>
+      </div>
     </div>
     <div id="cat-tabs" class="cat-tabs"></div>
     <div id="build-list" class="build-list"></div>
@@ -82,6 +85,8 @@
 
   <!-- ================= BARRE BASSE ================= -->
   <footer id="bottom">
+    <button class="btn mobile-only" id="btn-build" title="Construction">🏗️</button>
+
     <div class="speed-group">
       <button class="btn speed" data-speed="0" title="Pause (Espace)">⏸</button>
       <button class="btn speed active" data-speed="1" title="Vitesse normale">▶</button>
@@ -89,19 +94,27 @@
       <button class="btn speed" data-speed="3" title="Très rapide">▶▶▶</button>
     </div>
 
-    <div class="overlay-group" id="overlay-group">
-      <button class="btn ov active" data-ov="none">Vue normale</button>
-      <button class="btn ov" data-ov="power">⚡ Réseau</button>
-      <button class="btn ov" data-ov="crowd">👥 Densité</button>
-      <button class="btn ov" data-ov="security">🛡️ Sécurité</button>
-      <button class="btn ov" data-ov="clean">🧹 Déchets</button>
-      <button class="btn ov" data-ov="mud">🌧️ Boue</button>
+    <button class="btn" id="btn-rotate" title="Pivoter l'élément (R)">↻<span class="lbl">Pivoter</span></button>
+
+    <div class="ov-wrap">
+      <button class="btn mobile-only" id="btn-ov" title="Vues d'analyse">🗺️</button>
+      <div class="overlay-group" id="overlay-group">
+        <button class="btn ov active" data-ov="none">👁️<span class="lbl"> Vue normale</span></button>
+        <button class="btn ov" data-ov="power">⚡<span class="lbl"> Réseau</span></button>
+        <button class="btn ov" data-ov="crowd">👥<span class="lbl"> Densité</span></button>
+        <button class="btn ov" data-ov="security">🛡️<span class="lbl"> Sécurité</span></button>
+        <button class="btn ov" data-ov="clean">🧹<span class="lbl"> Déchets</span></button>
+        <button class="btn ov" data-ov="mud">🌧️<span class="lbl"> Boue</span></button>
+      </div>
     </div>
 
     <div class="main-action">
       <button class="btn primary big" id="open-day">Ouvrir les portes</button>
     </div>
   </footer>
+
+  <!-- indicateur d'orientation -->
+  <div id="rot-chip" class="hidden"></div>
 
   <!-- ================= NOTIFICATIONS ================= -->
   <div id="toasts"></div>

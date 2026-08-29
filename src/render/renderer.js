@@ -9,9 +9,8 @@ import {
   drawBuilding, drawAgent, drawStaff, drawIncident,
 } from './sprites.js';
 import { INCIDENT_TYPES } from '../sim/security.js';
-import { ROLES } from '../sim/staff.js';
 import { ensureMaps } from '../sim/quality.js';
-import { canPlace, footprint } from '../sim/build.js';
+import { canPlace, footprint, audienceRect } from '../sim/build.js';
 
 const INCIDENT_ICONS = Object.fromEntries(
   Object.entries(INCIDENT_TYPES).map(([k, v]) => [k, v.icon]));
@@ -216,7 +215,7 @@ export class Renderer {
     for (const it of items) {
       if (it.kind === 0) drawBuilding(ctx, cam, it.o, env);
       else if (it.kind === 1) drawAgent(ctx, cam, it.o, env);
-      else if (it.kind === 2) drawStaff(ctx, cam, it.o, env, ROLES[it.o.role].color);
+      else if (it.kind === 2) drawStaff(ctx, cam, it.o, env);
       else this.drawFence(it.o);
     }
   }
@@ -333,7 +332,8 @@ export class Renderer {
     if (!def || !hov) return;
     const ctx = this.ctx, cam = this.cam;
     const [x, y] = hov;
-    const ok = canPlace(game, def, x, y).ok && (def.tool === 'bulldoze' || game.money >= (def.cost || 0));
+    const rot = game.toolRot || 0;
+    const ok = canPlace(game, def, x, y, rot).ok && (def.tool === 'bulldoze' || game.money >= (def.cost || 0));
 
     if (def.tool === 'bulldoze') {
       ctx.strokeStyle = '#e35d5d'; ctx.lineWidth = 2;
@@ -346,18 +346,21 @@ export class Renderer {
     if (def.tool === 'path' || def.tool === 'cable' || def.tool === 'fence') {
       const col = ok ? (def.color || '#7bf0c8') : '#e35d5d';
       fillTile(ctx, cam, x, y, col);
-      if (game.dragTiles && game.dragTiles.length) {
-        for (const [dx, dy] of game.dragTiles) fillTile(ctx, cam, dx, dy, col);
-      }
     } else {
-      const { w, h } = footprint(def, x, y);
+      const { w, h } = footprint(def, x, y, rot);
       isoBox(ctx, cam, x, y, w, h, def.height || 1, ok ? (def.color || '#7bf0c8') : '#e35d5d',
         { outline: ok ? '#ffffff' : '#ff9d9d' });
-      if (def.stage) {
-        const [aw, ah] = def.stage.audience;
-        const ax = Math.round(x + w / 2 - aw / 2), ay = y + h;
-        ctx.globalAlpha = 0.3;
-        fillTile(ctx, cam, ax, ay, '#e0567a', aw, ah);
+      // repère de façade
+      const dir = [[0, 1], [1, 0], [0, -1], [-1, 0]][rot % 4];
+      const fx = x + w / 2 + dir[0] * (w / 2 + 0.35);
+      const fy = y + h / 2 + dir[1] * (h / 2 + 0.35);
+      ctx.globalAlpha = 0.9;
+      fillTile(ctx, cam, fx - 0.3, fy - 0.3, '#ffffff', 0.6, 0.6);
+      ctx.globalAlpha = 0.65;
+      const aud = audienceRect(def, x, y, rot);
+      if (aud) {
+        ctx.globalAlpha = 0.28;
+        fillTile(ctx, cam, aud.x, aud.y, '#e0567a', aud.w, aud.h);
         ctx.globalAlpha = 0.65;
       }
     }

@@ -4,7 +4,7 @@
 
 import { ARTISTS, ARTIST_BY_ID, GENRES, SLOTS } from '../data/artists.js';
 import { book, unbook, canBook, key, estimateAttendance, lineupPower, dayLineup } from '../sim/festival.js';
-import { ROLES, hireStaff, fireRole, countRole, dailyWages } from '../sim/staff.js';
+import { ROLES, hireStaff, fireRole, fireStaff, countRole, dailyWages, staffStatus } from '../sim/staff.js';
 import { money, shortMoney, number } from '../core/utils.js';
 import { notify, spend, ledgerIncome, ledgerExpense } from '../core/state.js';
 import { FESTIVAL_DAYS } from '../core/config.js';
@@ -136,7 +136,7 @@ function renderArtistPicker(game, app, day, slot, stageId) {
 // ============================================================
 //  PERSONNEL
 // ============================================================
-function renderStaff(game, app) {
+function renderStaff(game, app, filter = 'all') {
   const rows = Object.entries(ROLES).map(([id, r]) => {
     const n = countRole(game, id);
     return `<div class="role-row">
@@ -168,11 +168,54 @@ function renderStaff(game, app) {
     <p style="color:var(--tx3);font-size:11.5px">
       La jauge autorisée du site dépend directement du nombre d'agents de sécurité (1 pour 250 personnes)
       et de secouristes. Sans effectif suffisant, la préfecture limite la billetterie.</p>
+
+    <h4 style="margin-bottom:2px">Équipe sur le terrain</h4>
+    <div class="staff-filter">
+      <button class="btn ${filter === 'all' ? 'active' : ''}" data-filt="all">Tous (${game.staff.length})</button>
+      ${Object.entries(ROLES).map(([id, r]) =>
+        `<button class="btn ${filter === id ? 'active' : ''}" data-filt="${id}">${r.icon} ${countRole(game, id)}</button>`).join('')}
+    </div>
+    <div class="staff-list">${roster(game, filter)}</div>
+    ${game.staff.length === 0 ? '<p style="color:var(--tx3);font-size:11.5px">Personne n\'est encore embauché.</p>' : ''}
   `);
 
-  document.querySelectorAll('[data-hire]').forEach(b => b.onclick = () => { hireStaff(game, b.dataset.hire, 1); renderStaff(game, app); });
-  document.querySelectorAll('[data-hire5]').forEach(b => b.onclick = () => { hireStaff(game, b.dataset.hire5, 5); renderStaff(game, app); });
-  document.querySelectorAll('[data-fire]').forEach(b => b.onclick = () => { fireRole(game, b.dataset.fire); renderStaff(game, app); });
+  document.querySelectorAll('[data-hire]').forEach(b => b.onclick = () => { hireStaff(game, b.dataset.hire, 1); renderStaff(game, app, filter); });
+  document.querySelectorAll('[data-hire5]').forEach(b => b.onclick = () => { hireStaff(game, b.dataset.hire5, 5); renderStaff(game, app, filter); });
+  document.querySelectorAll('[data-fire]').forEach(b => b.onclick = () => { fireRole(game, b.dataset.fire); renderStaff(game, app, filter); });
+  document.querySelectorAll('[data-filt]').forEach(b => b.onclick = () => renderStaff(game, app, b.dataset.filt));
+  document.querySelectorAll('[data-locate]').forEach(b => b.onclick = () => {
+    const st = game.staff.find(x => x.id === +b.dataset.locate);
+    if (!st) return;
+    app.cam.centerOn(st.x, st.y);
+    app.cam.zoom = Math.max(app.cam.zoom, 1.4);
+    app.ui.closeModal();
+    notify(game, `${st.name} — ${staffStatus(game, st).text}`, 'info', ROLES[st.role].icon);
+  });
+  document.querySelectorAll('[data-fire-one]').forEach(b => b.onclick = (e) => {
+    e.stopPropagation();
+    fireStaff(game, +b.dataset.fireOne);
+    renderStaff(game, app, filter);
+  });
+}
+
+const TONE = { bad: 'var(--bad)', warn: 'var(--warn)', ok: 'var(--good)', idle: 'var(--tx3)' };
+
+function roster(game, filter) {
+  const list = game.staff.filter(s => filter === 'all' || s.role === filter);
+  return list.slice(0, 60).map(s => {
+    const r = ROLES[s.role];
+    const st = staffStatus(game, s);
+    return `<div class="staff-card" data-locate="${s.id}" title="Centrer la vue sur ${s.name}">
+      <div class="av" style="background:${r.color}22;color:${r.color}">${r.icon}</div>
+      <div style="min-width:0">
+        <div class="sn">${s.name}</div>
+        <div class="ss" style="color:${TONE[st.tone]}">${st.text}</div>
+      </div>
+      <div class="sf">${money(s.wage)}/j<br>
+        <span style="color:var(--tx3)">efficacité ${Math.round(s.skill * 100)} %</span></div>
+      <button class="icon-btn" data-fire-one="${s.id}" title="Licencier">✕</button>
+    </div>`;
+  }).join('') + (list.length > 60 ? `<p style="color:var(--tx3);font-size:11px">…et ${list.length - 60} autres.</p>` : '');
 }
 
 // ============================================================
@@ -378,13 +421,29 @@ function renderHelp(game, app) {
         <li><b>Pluie sur pelouse nue</b> : la boue ralentit tout le monde. Posez des revêtements.</li>
       </ul>
 
-      <h3>Raccourcis</h3>
-      <p>
+      <h3>5 · Orienter les constructions</h3>
+      <p>Tout ce qui a une façade peut être <b>pivoté dans les quatre directions</b> :
+        <kbd>R</kbd>, le bouton <b>↻ Pivoter</b> de la barre du bas, ou le bandeau qui s'affiche
+        pendant la pose. Le repère blanc du fantôme indique où sera la façade.</p>
+      <ul>
+        <li>Une <b>scène</b> tourne avec sa fosse : la zone rose indique où le public se massera.</li>
+        <li>Un <b>bar</b>, un <b>food truck</b> ou des <b>toilettes</b> ouvrent leur comptoir du côté
+          de la façade : c'est là que la file se forme. Orientez-les vers vos allées.</li>
+        <li>Un bâtiment déjà construit se pivote depuis son inspecteur, sans rien payer.</li>
+      </ul>
+
+      <h3>Commandes</h3>
+      <p><b>Au clavier et à la souris</b><br>
         <kbd>Espace</kbd> pause · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> vitesse ·
-        <kbd>Échap</kbd> annuler l'outil · <kbd>Suppr</kbd> démolir ·
+        <kbd>R</kbd> pivoter · <kbd>Échap</kbd> annuler l'outil · <kbd>Suppr</kbd> démolir ·
         <kbd>P</kbd> programmation · <kbd>E</kbd> personnel · <kbd>F</kbd> finances ·
-        <kbd>clic droit / molette</kbd> déplacer et zoomer · <kbd>glisser</kbd> pour tracer chemins et câbles.
-      </p>
+        <kbd>clic droit / molette</kbd> déplacer et zoomer ·
+        <kbd>glisser</kbd> pour tracer chemins et câbles.</p>
+      <p><b>Au doigt</b><br>
+        <b>Glisser</b> déplace la vue · <b>pincer</b> zoome ·
+        <b>toucher</b> sélectionne, ou pose l'élément choisi ·
+        le bouton 🏗️ ouvre la palette, 🗺️ les vues d'analyse.
+        Une fois un élément choisi, un bandeau permet de le <b>pivoter</b> ou de l'annuler.</p>
     </div>
   `);
 }

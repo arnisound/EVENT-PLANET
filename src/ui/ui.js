@@ -5,7 +5,7 @@
 import { BUILDINGS } from '../data/buildings.js';
 import { CAT_INFO, PHASE } from '../core/config.js';
 import { money, shortMoney, number, clockText, clamp, grade } from '../core/utils.js';
-import { removeBuilding } from '../sim/build.js';
+import { removeBuilding, ROT_NAMES } from '../sim/build.js';
 import { autoConnect } from '../sim/power.js';
 import { ROLES } from '../sim/staff.js';
 import { openModal } from './modals.js';
@@ -26,6 +26,12 @@ export class UI {
     this.cat = 'terrain';
     this.lastNotif = 0;
     this.tick = 0;
+    this.mobile = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 900;
+    document.body.classList.toggle('is-mobile', this.mobile);
+    window.addEventListener('resize', () => {
+      this.mobile = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 900;
+      document.body.classList.toggle('is-mobile', this.mobile);
+    });
     this.buildTabs();
     this.buildList();
     this.bind();
@@ -37,9 +43,30 @@ export class UI {
 
     $('#build-collapse').onclick = () => {
       const p = $('#build-panel');
+      if (this.mobile) { p.classList.remove('open'); return; }
       p.classList.toggle('collapsed');
       $('#build-collapse').textContent = p.classList.contains('collapsed') ? '▶' : '◀';
     };
+
+    const bb = $('#btn-build');
+    if (bb) bb.onclick = () => {
+      const p = $('#build-panel');
+      p.classList.toggle('open');
+      p.classList.remove('collapsed');
+      bb.classList.toggle('active', p.classList.contains('open'));
+    };
+
+    const bo = $('#btn-ov');
+    if (bo) bo.onclick = () => {
+      const g = $('#overlay-group');
+      g.classList.toggle('open');
+      bo.classList.toggle('active', g.classList.contains('open'));
+    };
+
+    const rot = $('#btn-rotate');
+    if (rot) rot.onclick = () => this.app.rotateTool(1);
+    const rot2 = $('#build-rotate');
+    if (rot2) rot2.onclick = () => this.app.rotateTool(1);
 
     $('#insp-close').onclick = () => { game.selected = null; this.showInspector(null); };
 
@@ -55,6 +82,10 @@ export class UI {
       b.onclick = () => {
         game.overlay = b.dataset.ov;
         document.querySelectorAll('.btn.ov').forEach(o => o.classList.toggle('active', o === b));
+        if (this.mobile) {
+          $('#overlay-group').classList.remove('open');
+          $('#btn-ov').classList.remove('active');
+        }
       };
     });
 
@@ -113,7 +144,16 @@ export class UI {
       const cost = el('div', 'bi-cost', def.tool === 'bulldoze' ? '—' : shortMoney(def.cost || 0));
       item.append(sw, info, cost);
 
-      item.onclick = () => this.app.setTool(def);
+      item.onclick = () => {
+        this.app.setTool(def);
+        // Sur mobile, on referme la feuille pour dégager la carte
+        if (this.mobile && this.game.tool) {
+          const p = $('#build-panel');
+          p.classList.remove('open');
+          const bb = $('#btn-build');
+          if (bb) bb.classList.remove('active');
+        }
+      };
       item.onmouseenter = () => this.showTip(def);
       item.onmouseleave = () => $('#build-tip').classList.add('hidden');
       item.dataset.id = def.id;
@@ -126,6 +166,29 @@ export class UI {
     const id = this.game.tool ? this.game.tool.id : null;
     document.querySelectorAll('.build-item').forEach(i =>
       i.classList.toggle('active', i.dataset.id === id));
+    this.showRotation();
+  }
+
+  /** Bandeau flottant : outil actif + orientation, avec raccourcis tactiles */
+  showRotation() {
+    const chip = document.getElementById('rot-chip');
+    if (!chip) return;
+    const t = this.game.tool;
+    if (!t) { chip.classList.add('hidden'); chip.innerHTML = ''; return; }
+    const rotatable = !t.tool;
+    chip.classList.remove('hidden');
+    chip.innerHTML =
+      `<span class="tc-name">${t.name}</span>` +
+      (rotatable ? `<button class="tc-btn" id="tc-rot">↻ ${ROT_NAMES[this.game.toolRot || 0]}</button>` : '') +
+      `<button class="tc-btn tc-x" id="tc-x">✕</button>`;
+    const r = document.getElementById('tc-rot');
+    if (r) r.onclick = (e) => { e.stopPropagation(); this.app.rotateTool(1); };
+    document.getElementById('tc-x').onclick = (e) => {
+      e.stopPropagation();
+      this.game.tool = null;
+      this.syncToolSelection();
+      document.getElementById('view').classList.remove('placing');
+    };
   }
 
   showTip(def) {
@@ -137,6 +200,9 @@ export class UI {
     if (def.power) rows.push(['Consommation', def.power + ' kW']);
     if (def.produce) rows.push(['Production', '+' + def.produce + ' kW']);
     if (def.buildTime) rows.push(['Montage', Math.round(def.buildTime) + ' min']);
+    if (def.size && def.size[0] !== def.size[1]) {
+      rows.push(['Orientation', ROT_NAMES[this.game.toolRot || 0]]);
+    }
     if (def.stage) {
       rows.push(['Jauge fosse', number(def.stage.capacity)]);
       rows.push(['Qualité de base', def.stage.baseQuality]);
@@ -195,16 +261,19 @@ export class UI {
 
     // Bouton d'action principal
     const btn = $('#open-day');
+    const short = this.mobile;
     if (g.phase === PHASE.PREP) {
-      btn.textContent = `Ouvrir les portes — Jour ${g.day}`;
+      btn.textContent = short ? `Ouvrir J${g.day}` : `Ouvrir les portes — Jour ${g.day}`;
       btn.disabled = false;
       btn.className = 'btn primary big';
     } else if (g.phase === PHASE.OPEN) {
-      btn.textContent = 'Journée en cours…';
+      btn.textContent = short ? 'En cours…' : 'Journée en cours…';
       btn.disabled = true;
       btn.className = 'btn big';
     } else if (g.phase === PHASE.TEARDOWN) {
-      btn.textContent = g.day >= g.totalDays ? 'Clôturer le festival' : 'Passer au jour suivant';
+      btn.textContent = g.day >= g.totalDays
+        ? (short ? 'Clôturer' : 'Clôturer le festival')
+        : (short ? 'Jour suivant' : 'Passer au jour suivant');
       btn.disabled = false;
       btn.className = 'btn primary big';
     } else {
@@ -216,8 +285,8 @@ export class UI {
     // Notifications
     this.pumpToasts();
 
-    // Inspecteur périodique
-    if ((this.tick++ % 20 === 0) && this.game.selected) this.showInspector(this.game.selected, true);
+    // Rafraîchissement des valeurs de l'inspecteur (sans reconstruire les boutons)
+    if ((this.tick++ % 24 === 0) && this.game.selected) this.refreshInspector();
   }
 
   setStat(sel, text, cls = '') {
@@ -243,12 +312,30 @@ export class UI {
   // ----------------------------------------------------------
   //  Inspecteur
   // ----------------------------------------------------------
-  showInspector(b, silent = false) {
+  showInspector(b) {
     const panel = $('#inspector');
-    if (!b) { panel.classList.add('hidden'); return; }
+    if (!b) { panel.classList.add('hidden'); this.inspId = null; return; }
     panel.classList.remove('hidden');
     $('#insp-title').textContent = b.def.name;
-    const body = $('#insp-body');
+    $('#insp-body').innerHTML = '<div id="insp-content"></div><div id="insp-actions"></div>';
+    this.inspId = b.id;
+    this.renderInspContent(b);
+    this.renderInspActions(b);
+  }
+
+  /** Met à jour les valeurs sans remplacer les boutons (évite les clics perdus) */
+  refreshInspector() {
+    const b = this.game.selected;
+    if (!b || b.id !== this.inspId || !$('#insp-content')) return;
+    this.renderInspContent(b);
+    // Le raccordement disparaît une fois le bâtiment relié : on resynchronise
+    const wired = b.net >= 0;
+    if (wired !== this.inspWired) this.renderInspActions(b);
+  }
+
+  renderInspContent(b) {
+    const host = $('#insp-content');
+    if (!host) return;
     const g = this.game;
     const def = b.def;
     const parts = [];
@@ -318,12 +405,6 @@ export class UI {
         ${def.power ? `<div class="kv"><span>Consommation</span><b>${def.power} kW</b></div>` : ''}
         <div class="kv"><span>Réseau</span><b>${b.net >= 0 ? '#' + (b.net + 1) : 'non raccordé'}</b></div>
         <div class="kv"><span>État matériel</span><b>${Math.round(b.condition)} %</b></div>
-        ${b.net < 0 ? (() => {
-          const est = autoConnect(g, b, { estimate: true });
-          return est.error
-            ? `<p style="color:var(--bad);font-size:11.5px;margin:6px 0 0">${est.error}</p>`
-            : `<button class="btn" id="insp-wire" style="width:100%;margin-top:8px">⚡ Raccorder au réseau — ${money(est.cost)} (${est.tiles} câbles)</button>`;
-        })() : ''}
       </div>`);
     }
 
@@ -341,15 +422,39 @@ export class UI {
       <div class="kv"><span>Exploitation</span><b>${money(def.upkeep || 0)}/jour</b></div></div>`);
 
     parts.push(`<p style="color:var(--tx2);font-size:11.5px">${def.desc || ''}</p>`);
-    parts.push(`<button class="btn danger" id="insp-demolish" style="width:100%">🗑️ Démolir (récupère ${money(Math.round((def.cost || 0) * (b.built ? .35 : .6)))})</button>`);
+    host.innerHTML = parts.join('');
+  }
 
-    body.innerHTML = parts.join('');
+  renderInspActions(b) {
+    const host = $('#insp-actions');
+    if (!host) return;
+    const g = this.game;
+    const def = b.def;
+    const parts = [];
+    this.inspWired = b.net >= 0;
+
+    if (b.net < 0 && (def.power || def.produce)) {
+      const est = autoConnect(g, b, { estimate: true });
+      parts.push(est.error
+        ? `<p style="color:var(--bad);font-size:11.5px;margin:6px 0">${est.error}</p>`
+        : `<button class="btn" id="insp-wire" style="width:100%;margin-bottom:8px">⚡ Raccorder au réseau — ${money(est.cost)} (${est.tiles} câbles)</button>`);
+    }
+    if (def.size) {
+      parts.push(`<div class="insp-sec"><h5>Orientation</h5>
+        <div class="kv"><span>Façade</span><b>${ROT_NAMES[b.rot || 0]}</b></div>
+        <button class="btn" id="insp-rotate" style="width:100%;margin-top:6px">↻ Pivoter (R)</button></div>`);
+    }
+    parts.push(`<button class="btn danger" id="insp-demolish" style="width:100%">🗑️ Démolir (récupère ${money(Math.round((def.cost || 0) * (b.built ? .35 : .6)))})</button>`);
+    host.innerHTML = parts.join('');
+
     const wire = $('#insp-wire');
     if (wire) wire.onclick = () => {
       const r = autoConnect(this.game, b);
       if (r.error) notifyErr(this.game, r.error);
       this.showInspector(b);
     };
+    const rotBtn = $('#insp-rotate');
+    if (rotBtn) rotBtn.onclick = () => this.app.rotateTool(1);
     const dem = $('#insp-demolish');
     if (dem) dem.onclick = () => {
       removeBuilding(this.game, b);

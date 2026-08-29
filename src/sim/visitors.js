@@ -10,7 +10,7 @@
 import { NEED_DECAY, NEED_URGENT, NEED_CRITICAL, MAX_AGENTS, PHASE, DAY_END_MIN } from '../core/config.js';
 import { gradientStep, UNREACHABLE } from '../core/grid.js';
 import { clamp } from '../core/utils.js';
-import { buildingTargets, audienceTargets } from './build.js';
+import { buildingTargets, audienceTargets, queueSpot } from './build.js';
 import { ensureMaps } from './quality.js';
 import { earn } from '../core/state.js';
 
@@ -491,10 +491,8 @@ function joinQueue(game, a, b) {
   a.inQueue = b.id;
   a.state = 'queue';
   a.wait = 0;
-  // Placement visuel dans la file
-  const n = b.queue.length;
-  a.qx = b.x + (n % Math.max(2, b.w)) + 0.5;
-  a.qy = b.y + b.h + 0.4 + Math.floor(n / Math.max(2, b.w)) * 0.55;
+  const spot = queueSpot(b, b.queue.length - 1);
+  a.qx = spot[0]; a.qy = spot[1];
 }
 
 function leaveQueue(game, a) {
@@ -547,10 +545,8 @@ export function updateServices(game, minutes) {
     // Repositionner la file visuellement
     for (let i = 0; i < b.queue.length; i++) {
       const a = b.queue[i];
-      const col = i % Math.max(2, b.w);
-      const row = Math.floor(i / Math.max(2, b.w));
-      a.qx = b.x + col + 0.5;
-      a.qy = b.y + b.h + 0.45 + row * 0.5;
+      const spot = queueSpot(b, i);
+      a.qx = spot[0]; a.qy = spot[1];
       a.x += (a.qx - a.x) * 0.25;
       a.y += (a.qy - a.y) * 0.25;
     }

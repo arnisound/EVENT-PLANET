@@ -78,6 +78,7 @@ export function createGame(seed = (Math.random() * 1e9) | 0) {
     notifications: [],
     selected: null,             // bâtiment sélectionné
     tool: null,                 // définition en cours de placement
+    toolRot: 0,                 // orientation de pose (0-3)
     hoverTile: null,
     overlay: 'none',            // none | power | crowd | security | clean
     gameOver: null,

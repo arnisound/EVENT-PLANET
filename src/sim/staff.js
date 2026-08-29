@@ -64,6 +64,35 @@ export function fireRole(game, role) {
 
 export function countRole(game, role) { return game.staff.filter(s => s.role === role).length; }
 
+/** Libellé d'activité affiché dans la fiche employé */
+export function staffStatus(game, s) {
+  if (s.task) {
+    if (s.task.kind === 'incident') {
+      const inc = game.incidents.find(i => i.id === s.task.id);
+      if (inc && !inc.done) {
+        const near = Math.hypot(inc.x - s.x, inc.y - s.y) < 1.2;
+        return { text: near ? 'Sur incident' : 'En route vers un incident', tone: 'bad' };
+      }
+    }
+    if (s.task.kind === 'repair') {
+      const b = game.buildingsById.get(s.task.id);
+      return { text: b ? `Répare ${b.def.name}` : 'Réparation', tone: 'warn' };
+    }
+    if (s.task.kind === 'clean') return { text: 'Ramassage des déchets', tone: 'ok' };
+  }
+  if (s.role === 'builder') {
+    const site = game.buildings.find(b => !b.built);
+    if (site) return { text: `Monte ${site.def.name}`, tone: 'warn' };
+  }
+  if (s.role === 'tech') {
+    const worn = game.buildings.find(b => b.built && b.condition < 80 && (b.def.power || b.def.produce));
+    if (worn) return { text: `Entretient ${worn.def.name}`, tone: 'ok' };
+  }
+  const post = s.postId ? game.buildingsById.get(s.postId) : null;
+  if (post) return { text: `Poste : ${post.def.name}`, tone: 'ok' };
+  return { text: 'En patrouille', tone: 'idle' };
+}
+
 export function dailyWages(game) {
   return game.staff.reduce((s, st) => s + st.wage, 0);
 }

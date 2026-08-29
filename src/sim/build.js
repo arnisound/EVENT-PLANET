@@ -5,14 +5,54 @@
 import { PATH, FENCE } from '../core/config.js';
 import { notify, spend, earn } from '../core/state.js';
 
-/** Rectangle occupé par une définition posée en (x,y) */
-export function footprint(def, x, y) {
+// Orientations : 0 = façade au sud-ouest, 1 = sud-est, 2 = nord-est, 3 = nord-ouest
+export const ROT_NAMES = ['Sud-ouest', 'Sud-est', 'Nord-est', 'Nord-ouest'];
+
+/** Emprise au sol d'une définition posée en (x,y) avec la rotation `rot` */
+export function footprint(def, x, y, rot = 0) {
   const [w, h] = def.size || [1, 1];
-  return { x, y, w, h };
+  return (rot % 2 === 0) ? { x, y, w, h } : { x, y, w: h, h: w };
+}
+
+/** Vecteur unitaire pointant vers la façade */
+export function frontDir(rot = 0) {
+  return [[0, 1], [1, 0], [0, -1], [-1, 0]][rot % 4];
+}
+
+/** Zone de fosse d'une scène selon son orientation */
+export function audienceRect(def, x, y, rot = 0) {
+  if (!def.stage) return null;
+  const [aw, ah] = def.stage.audience;
+  const { w, h } = footprint(def, x, y, rot);
+  switch (rot % 4) {
+    case 0: return { x: Math.round(x + w / 2 - aw / 2), y: y + h, w: aw, h: ah };
+    case 1: return { x: x + w, y: Math.round(y + h / 2 - aw / 2), w: ah, h: aw };
+    case 2: return { x: Math.round(x + w / 2 - aw / 2), y: y - ah, w: aw, h: ah };
+    default: return { x: x - ah, y: Math.round(y + h / 2 - aw / 2), w: ah, h: aw };
+  }
+}
+
+/**
+ * Emplacement visuel du i-ème client dans la file d'un stand :
+ * la file se forme devant la façade et déborde en profondeur.
+ */
+export function queueSpot(b, i) {
+  const rot = b.rot || 0;
+  const alongX = rot % 2 === 0;
+  const span = Math.max(2, Math.round(alongX ? b.w : b.h));
+  const col = i % span;
+  const row = Math.floor(i / span);
+  const out = 0.45 + row * 0.55;
+  if (alongX) {
+    const y = rot === 0 ? b.y + b.h + out : b.y - out;
+    return [b.x + col + 0.5, y];
+  }
+  const x = rot === 1 ? b.x + b.w + out : b.x - out;
+  return [x, b.y + col + 0.5];
 }
 
 /** Vérifie qu'on peut poser `def` en (x,y). Retourne {ok, reason} */
-export function canPlace(game, def, x, y) {
+export function canPlace(game, def, x, y, rot = 0) {
   const grid = game.grid;
 
   if (def.tool === 'bulldoze') {
@@ -29,7 +69,7 @@ export function canPlace(game, def, x, y) {
     return { ok: true };
   }
 
-  const { w, h } = footprint(def, x, y);
+  const { w, h } = footprint(def, x, y, rot);
   for (let dy = 0; dy < h; dy++) {
     for (let dx = 0; dx < w; dx++) {
       const tx = x + dx, ty = y + dy;
@@ -46,7 +86,8 @@ let _bid = 1;
 
 /** Pose une construction. Retourne l'instance ou null. */
 export function placeBuilding(game, def, x, y, opts = {}) {
-  const check = canPlace(game, def, x, y);
+  const rot = (opts.rot || 0) % 4;
+  const check = canPlace(game, def, x, y, rot);
   if (!check.ok) return { error: check.reason };
 
   const cost = def.cost || 0;
@@ -79,12 +120,12 @@ export function placeBuilding(game, def, x, y, opts = {}) {
   }
 
   // --- Bâtiment ------------------------------------------
-  const { w, h } = footprint(def, x, y);
+  const { w, h } = footprint(def, x, y, rot);
   const b = {
     id: _bid++,
     defId: def.id,
     def,
-    x, y, w, h,
+    x, y, w, h, rot,
     cx: x + w / 2, cy: y + h / 2,
     tiles: [],
     progress: opts.instant ? (def.buildTime || 1) : 0,
@@ -118,14 +159,7 @@ export function placeBuilding(game, def, x, y, opts = {}) {
 
   if (def.service) b.slotTimers = new Array(def.service.slots).fill(0);
 
-  if (def.stage) {
-    const [aw, ah] = def.stage.audience;
-    b.audience = {
-      x: Math.round(x + w / 2 - aw / 2),
-      y: y + h,
-      w: aw, h: ah,
-    };
-  }
+  if (def.stage) b.audience = audienceRect(def, x, y, rot);
 
   game.buildings.push(b);
   game.buildingsById.set(b.id, b);
@@ -153,7 +187,7 @@ export function bulldozeAt(game, x, y) {
   return null;
 }
 
-export function removeBuilding(game, b) {
+export function removeBuilding(game, b, opts = {}) {
   const grid = game.grid;
   for (const i of b.tiles) grid.build[i] = -1;
   const k = game.buildings.indexOf(b);
@@ -161,7 +195,9 @@ export function removeBuilding(game, b) {
   game.buildingsById.delete(b.id);
 
   // Remboursement partiel
-  const refund = Math.round((b.def.cost || 0) * (b.built ? 0.35 : 0.6));
+  const refund = opts.refund !== undefined
+    ? opts.refund
+    : Math.round((b.def.cost || 0) * (b.built ? 0.35 : 0.6));
   if (refund > 0) earn(game, refund, 'misc');
 
   // Les agents qui visaient ce bâtiment sont réorientés

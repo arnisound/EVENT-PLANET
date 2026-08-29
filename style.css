@@ -184,3 +184,141 @@ canvas#view.panning{cursor:grabbing}
 .report-card .rv{font-size:21px;font-weight:800}
 .report-card .rl{font-size:10.5px;color:var(--tx3);text-transform:uppercase;letter-spacing:.05em}
 .scrollx{overflow-x:auto}
+
+/* ============================================================
+   Orientation, boutons additionnels
+   ============================================================ */
+.head-tools{display:flex;gap:2px;align-items:center}
+#rot-chip{position:absolute;left:50%;bottom:74px;transform:translateX(-50%);
+  background:var(--panel2);border:1px solid var(--acc);border-radius:20px;padding:6px 14px;
+  font-size:12px;font-weight:600;z-index:26;pointer-events:none;box-shadow:var(--sh);
+  animation:chipIn .18s ease}
+@keyframes chipIn{from{opacity:0;transform:translateX(-50%) translateY(6px)}}
+.ov-wrap{position:relative;display:flex;flex:1;min-width:0}
+.mobile-only{display:none}
+.build-item .bi-rot{font-size:10px;color:var(--acc);margin-left:auto;padding-left:6px}
+
+/* --- Fiches employés --------------------------------------- */
+.staff-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin-top:10px}
+.staff-card{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;
+  padding:8px 10px;background:rgba(255,255,255,.035);cursor:pointer;transition:.12s}
+.staff-card:hover{border-color:var(--acc);background:rgba(123,240,200,.08)}
+.staff-card .av{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-size:15px;flex:none}
+.staff-card .sn{font-weight:650;font-size:12.2px}
+.staff-card .ss{font-size:10.8px;color:var(--tx2)}
+.staff-card .sf{margin-left:auto;font-size:10.5px;color:var(--tx3);text-align:right}
+.staff-filter{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
+
+/* ============================================================
+   MOBILE / TACTILE
+   ============================================================ */
+canvas#view{touch-action:none}
+html,body{overscroll-behavior:none}
+
+@media (max-width: 900px), (pointer: coarse) and (max-width: 1100px) {
+  body{font-size:13px}
+  .mobile-only{display:inline-flex}
+  .btn{padding:9px 11px;min-height:40px}
+  .icon-btn{min-width:34px;min-height:34px}
+
+  /* --- HUD sur deux rangées : marque + actions, puis les jauges --- */
+  #hud{height:78px;gap:6px;padding:4px 8px;display:grid;
+    grid-template-columns:auto 1fr;grid-template-rows:auto auto;align-items:center}
+  .hud-brand{grid-column:1;grid-row:1;padding-right:8px;gap:6px;border-right:none}
+  .hud-brand .sub{display:none}
+  .hud-brand .title{font-size:11px}
+  .hud-brand .logo{font-size:19px}
+  .hud-actions{grid-column:2;grid-row:1;justify-self:end;gap:4px}
+  .hud-actions .lbl{display:none}
+  .hud-actions .btn{padding:7px 9px;min-height:34px}
+  .hud-stats{grid-column:1 / 3;grid-row:2;gap:4px;overflow-x:auto;
+    scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+  .hud-stats::-webkit-scrollbar{display:none}
+  .stat{padding:3px 7px;flex:0 0 auto;gap:4px}
+  .stat .k{font-size:11px}
+  .stat .v{font-size:11px}
+
+  /* --- Palette : feuille du bas --- */
+  #build-panel{top:auto;left:0;right:0;bottom:58px;width:auto;height:min(48vh,380px);
+    border-right:none;border-top:1px solid var(--line2);border-radius:16px 16px 0 0;
+    transform:translateY(115%);transition:transform .22s cubic-bezier(.3,.8,.4,1);
+    box-shadow:0 -12px 40px rgba(0,0,0,.5)}
+  #build-panel.open{transform:translateY(0)}
+  #build-panel.collapsed{transform:translateY(115%)}
+  #build-panel .panel-head{padding:10px 14px}
+  .cat-tabs{grid-template-columns:repeat(11,minmax(44px,1fr));overflow-x:auto;padding:8px 8px 6px;
+    scrollbar-width:none}
+  .cat-tabs::-webkit-scrollbar{display:none}
+  .cat-tab{padding:10px 0;font-size:17px}
+  .build-list{display:grid;grid-template-columns:1fr 1fr;gap:6px;align-content:start}
+  .build-item{padding:9px;flex-wrap:wrap;gap:7px}
+  .build-item .bi-name{font-size:11.6px;line-height:1.25}
+  .build-item .bi-cost{font-size:11px}
+  .build-tip{left:8px;right:8px;width:auto;bottom:calc(58px + min(48vh,380px) + 8px)}
+
+  /* --- Inspecteur : feuille du bas --- */
+  #inspector{top:auto;left:0;right:0;bottom:58px;width:auto;height:min(52vh,420px);
+    border-left:none;border-top:1px solid var(--line2);border-radius:16px 16px 0 0;
+    box-shadow:0 -12px 40px rgba(0,0,0,.5)}
+
+  /* --- Barre basse --- */
+  #bottom{height:58px;gap:5px;padding:0 7px;flex-wrap:nowrap;overflow:visible}
+  #bottom .lbl{display:none}
+  #bottom>.btn{flex:0 0 auto;padding:9px 10px}
+  .speed-group{flex:0 0 auto;gap:3px}
+  .btn.speed{padding:9px 9px;font-size:11px}
+  .speed-group .btn.speed[data-speed="2"]{display:none}
+  .ov-wrap{flex:0 0 auto}
+  .overlay-group{position:absolute;bottom:52px;left:0;width:min(72vw,290px);
+    flex-direction:column;gap:4px;background:var(--panel2);border:1px solid var(--line2);
+    border-radius:12px;padding:8px;box-shadow:var(--sh);display:none;z-index:30}
+  .overlay-group.open{display:flex}
+  .overlay-group .btn{justify-content:flex-start;width:100%}
+  .overlay-group .lbl{display:inline}
+  .main-action{margin-left:auto;flex:0 1 auto;min-width:0}
+  .main-action .btn{padding:9px 12px;font-size:12px;max-width:40vw;overflow:hidden;
+    text-overflow:ellipsis;display:block;white-space:nowrap}
+
+  /* --- Notifications --- */
+  #toasts{right:6px;left:6px;width:auto;top:84px;gap:4px}
+  .toast{font-size:11.5px;padding:6px 9px}
+  .toast:nth-child(n+3){display:none}
+
+  /* --- Modales plein écran --- */
+  .modal{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;border:none}
+  .modal-head{padding:12px 14px;position:sticky;top:0;background:var(--bg2);z-index:2}
+  .modal-body{padding:12px 14px 28px}
+  .cols{grid-template-columns:1fr;gap:14px}
+  .report-grid{grid-template-columns:1fr 1fr}
+  .artist-list{grid-template-columns:1fr}
+  .staff-list{grid-template-columns:1fr}
+  .slot-cell{min-width:118px}
+  .role-row{flex-wrap:wrap;gap:8px}
+  .role-row .rinfo{flex:1 1 100%;order:-1}
+  #rot-chip{bottom:66px;top:auto;max-width:94vw}
+  #rot-chip .tc-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:38vw}
+}
+
+@media (max-width: 560px) {
+  .stat{padding:4px 6px}
+  .stat .k{font-size:12px}
+  .cat-tabs{grid-template-columns:repeat(11,52px)}
+  .build-list{grid-template-columns:1fr}
+  .report-grid{grid-template-columns:1fr}
+}
+
+/* Écran en paysage sur mobile : on récupère de la hauteur */
+@media (max-height: 480px) and (pointer: coarse) {
+  #hud{height:56px;grid-template-rows:auto auto;padding:2px 8px}
+  .hud-brand .title{display:none}
+  #bottom{height:50px}
+  #build-panel,#inspector{bottom:50px;height:min(62vh,300px)}
+}
+
+/* Bandeau d'outil actif */
+#rot-chip{display:flex;align-items:center;gap:8px;pointer-events:auto}
+#rot-chip .tc-name{font-weight:700;white-space:nowrap}
+#rot-chip .tc-btn{background:rgba(255,255,255,.08);border:1px solid var(--line2);color:var(--tx);
+  border-radius:14px;padding:4px 10px;font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap}
+#rot-chip .tc-btn:hover{background:rgba(255,255,255,.16)}
+#rot-chip .tc-x{padding:4px 9px;color:var(--bad)}

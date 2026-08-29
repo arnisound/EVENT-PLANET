@@ -9,7 +9,7 @@ import { Renderer } from './render/renderer.js';
 import { UI } from './ui/ui.js';
 import { openModal } from './ui/modals.js';
 import { defOf } from './data/buildings.js';
-import { placeBuilding, bulldozeAt, updateConstruction } from './sim/build.js';
+import { placeBuilding, bulldozeAt, updateConstruction, removeBuilding, audienceRect } from './sim/build.js';
 import { updatePower, updateBreakdowns } from './sim/power.js';
 import { recomputeMaps } from './sim/quality.js';
 import {
@@ -24,7 +24,7 @@ const canvas = document.getElementById('view');
 
 const app = {
   game: null, cam: null, renderer: null, ui: null,
-  setTool, mainAction,
+  setTool, mainAction, rotateTool,
 };
 
 // ------------------------------------------------------------
@@ -70,7 +70,9 @@ function init() {
 // ------------------------------------------------------------
 function setTool(def) {
   const game = app.game;
-  game.tool = (game.tool && game.tool.id === def.id) ? null : def;
+  const same = game.tool && game.tool.id === def.id;
+  game.tool = same ? null : def;
+  if (!same) game.toolRot = 0;
   game.selected = null;
   app.ui.showInspector(null);
   app.ui.syncToolSelection();
@@ -101,11 +103,57 @@ function mainAction() {
   }
 }
 
+/** Fait pivoter l'objet en cours de pose (ou le bâtiment sélectionné) */
+function rotateTool(dir = 1) {
+  const game = app.game;
+  if (game.tool && game.tool.tool === undefined) {
+    game.toolRot = ((game.toolRot || 0) + dir + 4) % 4;
+    app.ui.showRotation();
+  } else if (game.selected) {
+    rotateBuilding(game, game.selected, dir);
+  }
+}
+
+/** Repose un bâtiment déjà construit avec une nouvelle orientation */
+function rotateBuilding(game, b, dir = 1) {
+  const def = b.def;
+  if (!def.size || (def.size[0] === def.size[1] && !def.stage && !def.service && !def.entrance)) {
+    // objet symétrique : on tourne quand même pour l'esthétique
+    b.rot = ((b.rot || 0) + dir + 4) % 4;
+    if (def.stage) b.audience = audienceRect(def, b.x, b.y, b.rot);
+    game.qualityDirty = true;
+    return true;
+  }
+  const nrot = ((b.rot || 0) + dir + 4) % 4;
+  const wasBuilt = b.built, progress = b.progress;
+  const x = b.x, y = b.y;
+  removeBuilding(game, b, { silent: true, refund: 0 });
+  const res = placeBuilding(game, def, x, y, { rot: nrot, free: true, instant: wasBuilt });
+  if (res.error) {
+    // rotation impossible : on remet comme avant
+    const back = placeBuilding(game, def, x, y, { rot: b.rot, free: true, instant: wasBuilt });
+    if (back.building) { back.building.progress = progress; game.selected = back.building; }
+    notify(game, "Pas assez de place pour pivoter ici.", 'warn', '↻');
+    return false;
+  }
+  res.building.progress = wasBuilt ? res.building.buildTime : progress;
+  res.building.built = wasBuilt;
+  game.selected = res.building;
+  app.ui.showInspector(res.building);
+  return true;
+}
+
 // ------------------------------------------------------------
 //  Entrées clavier / souris
 // ------------------------------------------------------------
-let dragging = false, panning = false, lastPx = 0, lastPy = 0, movedPx = 0;
+const pointers = new Map();      // pointerId -> { x, y }
+let dragging = false, panning = false, movedPx = 0, pinchDist = 0, pinchMid = null;
 let painted = new Set();
+let tapTimer = 0;
+
+export function isTouchLike() {
+  return window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 900;
+}
 
 function bindInput() {
   const game = app.game, cam = app.cam;
@@ -114,35 +162,84 @@ function bindInput() {
 
   canvas.addEventListener('pointerdown', e => {
     canvas.setPointerCapture(e.pointerId);
-    lastPx = e.clientX; lastPy = e.clientY; movedPx = 0;
-    if (e.button === 2 || e.button === 1) { panning = true; canvas.classList.add('panning'); return; }
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    movedPx = 0;
+    tapTimer = performance.now();
+
+    if (pointers.size === 2) {
+      // pincement : on annule toute pose en cours
+      const [a, b] = [...pointers.values()];
+      pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+      pinchMid = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+      dragging = false; panning = true;
+      canvas.classList.add('panning');
+      return;
+    }
+    if (e.pointerType === 'mouse' && (e.button === 2 || e.button === 1)) {
+      panning = true; canvas.classList.add('panning'); return;
+    }
     dragging = true;
     painted.clear();
-    if (game.tool) applyTool(e);
+    // À la souris on pose dès l'appui ; au doigt on attend le relâchement
+    // pour ne pas gêner le déplacement de la vue.
+    if (game.tool && e.pointerType === 'mouse') applyTool(e);
   });
 
   canvas.addEventListener('pointermove', e => {
-    const dx = e.clientX - lastPx, dy = e.clientY - lastPy;
-    lastPx = e.clientX; lastPy = e.clientY;
+    const prev = pointers.get(e.pointerId);
+    if (!prev) {
+      // survol souris sans appui
+      updateHover(e);
+      return;
+    }
+    const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+    prev.x = e.clientX; prev.y = e.clientY;
     movedPx += Math.abs(dx) + Math.abs(dy);
 
-    if (panning) { cam.pan(dx, dy); return; }
+    if (pointers.size >= 2) {
+      const [a, b] = [...pointers.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      const mid = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+      const r = canvas.getBoundingClientRect();
+      if (pinchDist > 0 && d > 0) {
+        cam.zoomAt(mid[0] - r.left, mid[1] - r.top, d / pinchDist);
+      }
+      if (pinchMid) cam.pan(mid[0] - pinchMid[0], mid[1] - pinchMid[1]);
+      pinchDist = d; pinchMid = mid;
+      return;
+    }
 
-    const r = canvas.getBoundingClientRect();
-    const t = cam.screenToTile(e.clientX - r.left, e.clientY - r.top);
-    game.hoverTile = (t[0] >= 0 && t[1] >= 0 && t[0] < GRID_W && t[1] < GRID_H) ? t : null;
+    if (panning) { cam.pan(dx, dy); return; }
+    updateHover(e);
 
     if (dragging) {
-      if (game.tool && isPaintTool(game.tool)) applyTool(e);
+      const paintable = game.tool && isPaintTool(game.tool);
+      if (paintable && (e.pointerType === 'mouse' || movedPx > 10)) applyTool(e);
       else if (!game.tool && movedPx > 6) { cam.pan(dx, dy); canvas.classList.add('panning'); }
+      else if (game.tool && !paintable && e.pointerType !== 'mouse' && movedPx > 8) {
+        cam.pan(dx, dy);                       // au doigt : on cadre avant de poser
+        canvas.classList.add('panning');
+      }
     }
   });
 
-  canvas.addEventListener('pointerup', e => {
-    if (dragging && !panning && movedPx < 7 && !game.tool) selectAt(e);
-    dragging = false; panning = false;
-    canvas.classList.remove('panning');
-  });
+  const endPointer = (e) => {
+    const wasDragging = dragging, wasPanning = panning;
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) { pinchDist = 0; pinchMid = null; }
+    if (pointers.size === 0) {
+      const quick = performance.now() - tapTimer < 450;
+      if (wasDragging && !wasPanning && movedPx < 12) {
+        if (game.tool) {
+          if (e.pointerType !== 'mouse' || !isPaintTool(game.tool)) applyTool(e);
+        } else if (quick) selectAt(e);
+      }
+      dragging = false; panning = false;
+      canvas.classList.remove('panning');
+    }
+  };
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
 
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
@@ -169,9 +266,17 @@ function bindInput() {
       case 'e': case 'E': openModal(game, app, 'staff'); break;
       case 'f': case 'F': openModal(game, app, 'finance'); break;
       case 'h': case 'H': openModal(game, app, 'help'); break;
+      case 'r': case 'R': rotateTool(e.shiftKey ? -1 : 1); break;
       case 'Delete': case 'Backspace': setTool(defOf('bulldoze')); break;
     }
   });
+}
+
+function updateHover(e) {
+  const game = app.game, cam = app.cam;
+  const r = canvas.getBoundingClientRect();
+  const t = cam.screenToTile(e.clientX - r.left, e.clientY - r.top);
+  game.hoverTile = (t[0] >= 0 && t[1] >= 0 && t[0] < GRID_W && t[1] < GRID_H) ? t : null;
 }
 
 function isPaintTool(def) {
@@ -190,7 +295,7 @@ function applyTool(e) {
   const def = game.tool;
   if (def.tool === 'bulldoze') { bulldozeAt(game, x, y); return; }
 
-  const res = placeBuilding(game, def, x, y);
+  const res = placeBuilding(game, def, x, y, { rot: game.toolRot || 0 });
   if (res && res.error) {
     if (!game._lastErr || Date.now() - game._lastErr > 900) {
       game._lastErr = Date.now();
